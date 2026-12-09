@@ -41,7 +41,7 @@ jobs:
       contents: read
     env:
       REGISTRY: ${{ vars.REGISTRY || 'ghcr.io' }}
-      OWNER: ${{ vars.OWNER || 'remsky' }}
+      OWNER: ${{ vars.OWNER || github.repository_owner }}
       IMAGE_NAME: ${{ vars.TEST_CLIENT_IMAGE_NAME || 'tts-api-test-client' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +49,7 @@ jobs:
       - name: Resolve image refs
         id: refs
         run: |
-          BASE="${REGISTRY}/${OWNER}/${IMAGE_NAME}"
+          BASE="${REGISTRY}/$(echo "${OWNER}/${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
           # Manual dispatch picks the tag; path-triggered builds always
           # publish `latest` plus a short-sha tag for traceability.
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then

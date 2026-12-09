@@ -78,8 +78,8 @@ jobs:
       BUILDKIT_STEP_LOG_MAX_SIZE: 10485760
       VERSION: ${{ needs.prepare-release.outputs.version_tag }}
       REGISTRY: ${{ vars.REGISTRY || 'ghcr.io' }}
-      OWNER: ${{ vars.OWNER || 'remsky' }}
-      REPO: ${{ vars.REPO || 'kokoro-fastapi' }}
+      OWNER: ${{ vars.OWNER || github.repository_owner }}
+      REPO: ${{ vars.REPO || 'kokoro-mynah' }}
     strategy:
       matrix:
         include:
@@ -103,6 +103,11 @@ jobs:
             runs_on: "ubuntu-24.04"
     runs-on: ${{ matrix.runs_on }}
     steps:
+      - name: Normalize image namespace
+        run: |
+          echo "OWNER=$(echo "${OWNER}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+          echo "REPO=$(echo "${REPO}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,12 +163,17 @@ jobs:
       packages: write
     env:
       REGISTRY: ${{ vars.REGISTRY || 'ghcr.io' }}
-      OWNER: ${{ vars.OWNER || 'remsky' }}
-      REPO: ${{ vars.REPO || 'kokoro-fastapi' }}
+      OWNER: ${{ vars.OWNER || github.repository_owner }}
+      REPO: ${{ vars.REPO || 'kokoro-mynah' }}
     strategy:
       matrix:
         build_target: ["cpu", "gpu", "gpu-cu128", "rocm"]
     steps:
+      - name: Normalize image namespace
+        run: |
+          echo "OWNER=$(echo "${OWNER}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+          echo "REPO=$(echo "${REPO}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -241,7 +251,7 @@ jobs:
 
           # Common index annotations. `index:` is required so these land on the
           # index manifest itself, not on per-platform descriptors inside it.
-          SOURCE_URL="https://github.com/${OWNER}/Kokoro-FastAPI"
+          SOURCE_URL="https://github.com/${GITHUB_REPOSITORY}"
           CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           REVISION="${GITHUB_SHA}"
           ANNOTATIONS=(
