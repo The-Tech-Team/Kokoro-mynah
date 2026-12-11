@@ -114,6 +114,13 @@ class Settings(BaseSettings):
     quota_premium_chars_per_day: int = 500000  # unlimited/business are uncapped
     usage_db_path: str = "api/temp_files/usage.db"
 
+    # Long-form synthesis jobs: opt-in since a queued job holds the GPU for
+    # a sustained run. Shares the usage db for its jobs table.
+    enable_job_api: bool = False
+    job_max_chars: int = 500000  # per job, all principals
+    job_ttl_hours: int = 24  # output files and rows swept past this age
+    jobs_dir: str = "api/temp_files/jobs"
+
     # Temp File Settings for WEB Ui
     temp_file_dir: str = "api/temp_files"  # Directory for temporary audio files (relative to project root)
     max_temp_dir_size_mb: int = 2048  # Maximum size of temp directory (2GB)

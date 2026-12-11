@@ -189,19 +189,28 @@ def _charge(principal: str, window: int, chars: int, cap: int | None) -> None:
         )
 
 
+async def resolve_principal(request: Request) -> tuple[str, str]:
+    """Caller identity for quota and ownership checks: (principal, plan).
+
+    'user:<uid>' with the caller's plan for a valid Bearer token (JWT or
+    mk_*), 'ip:<addr>'/'anon' otherwise, ('', 'anon') when the gate is
+    off. Invalid tokens 401.
+    """
+    if not settings.enable_usage_gate:
+        return "", "anon"
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and token:
+        uid, plan = await _resolve(token)
+        return f"user:{uid}", plan
+    return f"ip:{_client_ip(request)}", "anon"
+
+
 async def enforce_quota(request: Request, chars: int) -> None:
     """429s anonymous callers at their quota; signed-in callers are tracked
     but never rejected. No-op unless the gate is enabled."""
     if not settings.enable_usage_gate:
         return
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    authenticated = scheme.lower() == "bearer" and token
-    if authenticated:
-        uid, plan = await _resolve(token)
-        principal = f"user:{uid}"
-    else:
-        plan = "anon"
-        principal = f"ip:{_client_ip(request)}"
+    principal, plan = await resolve_principal(request)
     window = _PLAN_WINDOWS.get(plan, _DAILY)
-    cap = None if authenticated else _plan_caps().get(plan)
+    cap = None if principal.startswith("user:") else _plan_caps().get(plan)
     _charge(principal, window, max(0, chars), cap)

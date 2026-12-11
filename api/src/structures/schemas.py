@@ -412,3 +412,28 @@ class CaptionedSpeechRequest(VoiceAliasesMixin):
         default=False,
         description="If true, the input is translated from SSML before synthesis. Requires allow_voice_tags, since the translation emits [voice:] and [rate:] spans.",
     )
+
+
+class JobChapter(BaseModel):
+    """One part of a long-form job, rendered to its own audio file"""
+
+    title: str = Field(default="", description="Used in the output filename")
+    text: str = Field(..., min_length=1, description="Speakable text for this part")
+
+
+class JobRequest(BaseModel):
+    """Request schema for POST /v1/audio/jobs"""
+
+    input: Union[str, List[JobChapter]] = Field(
+        ...,
+        description="A single string renders to one file; a list of chapters renders to one file each.",
+    )
+    voice: str = Field(
+        default=settings.default_voice,
+        description="The voice to use for generation. Can be a base voice or a combined voice name.",
+    )
+    speed: Rate = Field(default=1.0, description="The speed of the generated audio")
+    response_format: Literal["mp3", "opus", "aac", "flac", "wav"] = Field(
+        default="mp3",
+        description="The format of the per-part output files",
+    )

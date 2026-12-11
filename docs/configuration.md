@@ -176,6 +176,23 @@ Names are the field names from `api/src/core/config.py`, uppercased. Unrecognize
 | `ENABLE_INNO_TUNER` | `false` | Expose `POST /dev/tune`, see [inno-tune.md](inno-tune.md) |
 | `MODEL_AUTO_UNLOAD_TIMEOUT_SECONDS` | `0.0` | Idle seconds before auto-unload; `0` disables auto-unload |
 
+**Mynah deployment** (fork-local; see [mynah-deploy.md](mynah-deploy.md))
+
+| Variable | Default | |
+|---|---|---|
+| `ENABLE_USAGE_GATE` | `false` | Supabase identity + per-principal char quotas on the speech endpoints |
+| `SUPABASE_URL` | | Project URL |
+| `SUPABASE_ANON_KEY` | | Anon key, verifies user JWTs |
+| `SUPABASE_SERVICE_ROLE_KEY` | | Service key, resolves `mk_*` API tokens against `api_tokens` |
+| `QUOTA_ANON_CHARS_PER_HOUR` | `2000` | Anonymous callers, bucketed by client IP |
+| `QUOTA_FREE_CHARS_PER_HOUR` | `2000` | Free plan; tracked but never rejected once authenticated |
+| `QUOTA_PREMIUM_CHARS_PER_DAY` | `500000` | Premium window; unlimited/business are uncapped |
+| `USAGE_DB_PATH` | `api/temp_files/usage.db` | SQLite for usage rows and the jobs table |
+| `ENABLE_JOB_API` | `false` | Expose `POST/GET /v1/audio/jobs*` long-form synthesis |
+| `JOB_MAX_CHARS` | `500000` | Per-job char cap, all principals |
+| `JOB_TTL_HOURS` | `24` | Job rows and output files swept past this age |
+| `JOBS_DIR` | `api/temp_files/jobs` | Per-job output files live under here |
+
 ## Text normalization
 
 `normalization_options` on the speech endpoints, per request. The normalizer runs for English only, the one language with a normalizer registered. Other languages go to the phonemizer as written, `remove_emoji` aside.
