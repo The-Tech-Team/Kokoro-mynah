@@ -3,8 +3,10 @@
 A Supabase access token (Authorization: Bearer) identifies the caller:
 /auth/v1/user verifies it and /rest/v1/subscriptions resolves the plan
 from products.metadata.mynah_plan, the same join the Mynah client makes.
-Requests without a token are quota'd by client IP. Chars are charged at
-admission, before synthesis. Disabled unless enable_usage_gate is set.
+Requests without a token are quota'd by client IP. Authenticated
+callers are charged under their plan's window but never rejected.
+Chars are charged at admission, before synthesis. Disabled unless
+enable_usage_gate is set.
 """
 
 import sqlite3
@@ -139,15 +141,18 @@ def _charge(principal: str, window: int, chars: int, cap: int | None) -> None:
 
 
 async def enforce_quota(request: Request, chars: int) -> None:
-    """429s when the caller's quota is spent. No-op unless the gate is enabled."""
+    """429s anonymous callers at their quota; signed-in callers are tracked
+    but never rejected. No-op unless the gate is enabled."""
     if not settings.enable_usage_gate:
         return
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() == "bearer" and token:
+    authenticated = scheme.lower() == "bearer" and token
+    if authenticated:
         uid, plan = await _resolve(token)
         principal = f"user:{uid}"
     else:
         plan = "anon"
         principal = f"ip:{_client_ip(request)}"
     window = _PLAN_WINDOWS.get(plan, _DAILY)
-    _charge(principal, window, max(0, chars), _plan_caps().get(plan))
+    cap = None if authenticated else _plan_caps().get(plan)
+    _charge(principal, window, max(0, chars), cap)

@@ -143,6 +143,15 @@ async def test_quota_rolls_over_next_window(gate):
         await usage_gate.enforce_quota(make_request(), 100)
 
 
+def _charged(principal: str, window: int) -> int:
+    with usage_gate._db() as conn:
+        row = conn.execute(
+            "SELECT chars FROM usage WHERE principal=? AND window=?",
+            (principal, window),
+        ).fetchone()
+        return row[0] if row else 0
+
+
 @pytest.mark.asyncio
 async def test_bearer_resolves_plan_and_caches(gate):
     http = authed("premium")
@@ -150,10 +159,9 @@ async def test_bearer_resolves_plan_and_caches(gate):
     with patch.object(usage_gate.httpx, "AsyncClient", lambda **kw: http):
         await usage_gate.enforce_quota(req, 60)
         await usage_gate.enforce_quota(req, 40)
-        with pytest.raises(HTTPException) as e:
-            await usage_gate.enforce_quota(req, 1)
-        assert e.value.status_code == 429
+        await usage_gate.enforce_quota(req, 1)  # over cap: tracked, not rejected
     assert sum("/auth/v1/user" in c for c in http.calls) == 1
+    assert _charged("user:u-1", usage_gate._DAILY) == 101
 
 
 @pytest.mark.asyncio
@@ -181,10 +189,10 @@ async def test_invalid_token_401s(gate):
 
 
 @pytest.mark.asyncio
-async def test_free_plan_hourly_cap(gate):
+async def test_free_plan_tracked_not_blocked(gate):
     http = authed([])  # no subscription rows -> free
     req = make_request(headers={"authorization": "Bearer tok"})
     with patch.object(usage_gate.httpx, "AsyncClient", lambda **kw: http):
         await usage_gate.enforce_quota(req, 100)
-        with pytest.raises(HTTPException):
-            await usage_gate.enforce_quota(req, 1)
+        await usage_gate.enforce_quota(req, 1)  # over the hourly cap, still allowed
+    assert _charged("user:u-1", usage_gate._HOURLY) == 101
