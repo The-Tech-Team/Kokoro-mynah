@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from loguru import logger
 
 from ..core.config import settings
+from ..core.usage_gate import enforce_quota
 from ..inference.base import AudioChunk
 from ..inference.voice_manager import get_manager as get_voice_manager
 from ..services.streaming_audio_writer import StreamingAudioWriter
@@ -343,6 +344,8 @@ async def create_speech(
             request.allow_voice_tags,
             request.normalization_options,
         )
+        # charged post-normalization so the quota reflects what is spoken
+        await enforce_quota(client_request, len(request.input))
 
         # Set content type based on format
         content_type = {

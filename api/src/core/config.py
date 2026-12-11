@@ -101,6 +101,16 @@ class Settings(BaseSettings):
         str
     ] = []  # When set, API routes need "Authorization: Bearer <key>" with one of these
 
+    # Usage gate: Supabase identity + per-principal char quotas on the speech
+    # endpoints. Off by default; set supabase_url + supabase_anon_key to enable.
+    enable_usage_gate: bool = False
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    quota_anon_chars_per_hour: int = 2000  # anonymous callers, bucketed by IP
+    quota_free_chars_per_hour: int = 2000
+    quota_premium_chars_per_day: int = 500000  # unlimited/business are uncapped
+    usage_db_path: str = "api/temp_files/usage.db"
+
     # Temp File Settings for WEB Ui
     temp_file_dir: str = "api/temp_files"  # Directory for temporary audio files (relative to project root)
     max_temp_dir_size_mb: int = 2048  # Maximum size of temp directory (2GB)

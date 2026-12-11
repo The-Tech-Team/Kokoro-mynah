@@ -6,6 +6,7 @@ Per-PR attribution and contributor credits are published automatically on the co
 
 ## [Unreleased]
 ### Added
+- `ENABLE_USAGE_GATE`: per-caller character quotas on the speech endpoints (`/v1/audio/speech`, `/dev/captioned_speech`, and routes that wrap them). A caller's Supabase access token (`Authorization: Bearer`) is verified against `SUPABASE_URL` and their plan read from `subscriptions -> prices -> products`, matching `products.metadata.mynah_plan`; callers without a token get an anonymous per-IP quota. Over-quota requests get a 429 with the cap in the error body. Free/anonymous quotas are hourly, paid plans daily; `unlimited` and `business` are uncapped. Usage persists in a small SQLite db at `USAGE_DB_PATH`. Off by default
 - Brazilian Portuguese text normalization for numbers, common currencies, times, and units (#392, #598)
 
 ### Fixed
