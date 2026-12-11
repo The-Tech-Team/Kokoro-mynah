@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     enable_usage_gate: bool = False
     supabase_url: str = ""
     supabase_anon_key: str = ""
+    # Needed to verify mk_* API tokens (api_tokens table) — the anon key
+    # can't read it without a user JWT in front of RLS.
+    supabase_service_role_key: str = ""
     quota_anon_chars_per_hour: int = 2000  # anonymous callers, bucketed by IP
     quota_free_chars_per_hour: int = 2000
     quota_premium_chars_per_day: int = 500000  # unlimited/business are uncapped

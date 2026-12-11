@@ -34,6 +34,7 @@ def gate(tmp_path):
         settings.quota_premium_chars_per_day,
         settings.supabase_url,
         settings.supabase_anon_key,
+        settings.supabase_service_role_key,
     )
     settings.enable_usage_gate = True
     settings.usage_db_path = str(tmp_path / "usage.db")
@@ -52,6 +53,7 @@ def gate(tmp_path):
         settings.quota_premium_chars_per_day,
         settings.supabase_url,
         settings.supabase_anon_key,
+        settings.supabase_service_role_key,
     ) = saved
     usage_gate._plan_cache.clear()
 
@@ -80,6 +82,13 @@ class FakeHTTP:
         r = MagicMock()
         r.status_code = 404
         r.json = lambda: {}
+        return r
+
+    async def patch(self, url, headers=None, params=None, json=None):
+        self.calls.append(url)
+        r = MagicMock()
+        r.status_code = 204
+        r.json = lambda: None
         return r
 
 
@@ -182,6 +191,36 @@ async def test_plan_falls_back_to_product_name(gate):
 async def test_invalid_token_401s(gate):
     http = authed(None, user_status=401)
     req = make_request(headers={"authorization": "Bearer stale"})
+    with patch.object(usage_gate.httpx, "AsyncClient", lambda **kw: http):
+        with pytest.raises(HTTPException) as e:
+            await usage_gate.enforce_quota(req, 1)
+    assert e.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_mk_token_resolves_via_api_tokens(gate):
+    settings.supabase_service_role_key = "svc-key"
+    http = FakeHTTP(
+        {
+            "/rest/v1/api_tokens": (200, [{"id": "t-1", "user_id": "u-9"}]),
+            "/rest/v1/subscriptions": (
+                200,
+                [{"prices": {"products": {"metadata": {"mynah_plan": "premium"}}}}],
+            ),
+        }
+    )
+    req = make_request(headers={"authorization": "Bearer mk_abc123"})
+    with patch.object(usage_gate.httpx, "AsyncClient", lambda **kw: http):
+        await usage_gate.enforce_quota(req, 10)
+    assert _charged("user:u-9", usage_gate._DAILY) == 10
+    assert not any("/auth/v1/user" in c for c in http.calls)
+
+
+@pytest.mark.asyncio
+async def test_mk_token_unknown_401s(gate):
+    settings.supabase_service_role_key = "svc-key"
+    http = FakeHTTP({"/rest/v1/api_tokens": (200, [])})
+    req = make_request(headers={"authorization": "Bearer mk_bogus"})
     with patch.object(usage_gate.httpx, "AsyncClient", lambda **kw: http):
         with pytest.raises(HTTPException) as e:
             await usage_gate.enforce_quota(req, 1)

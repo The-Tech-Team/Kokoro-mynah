@@ -3,14 +3,18 @@
 A Supabase access token (Authorization: Bearer) identifies the caller:
 /auth/v1/user verifies it and /rest/v1/subscriptions resolves the plan
 from products.metadata.mynah_plan, the same join the Mynah client makes.
+mk_* API tokens resolve the same way via the api_tokens table, looked up
+by sha256 with the service-role key.
 Requests without a token are quota'd by client IP. Authenticated
 callers are charged under their plan's window but never rejected.
 Chars are charged at admission, before synthesis. Disabled unless
 enable_usage_gate is set.
 """
 
+import hashlib
 import sqlite3
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -57,44 +61,89 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-async def _resolve(token: str) -> tuple[str, str]:
-    """Verify a Supabase access token and return (user_id, plan). 401 if invalid."""
-    hit = _plan_cache.get(token)
-    if hit and hit[2] > time.time():
-        return hit[0], hit[1]
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=401,
+        detail={
+            "error": "unauthorized",
+            "message": "A valid access token is required",
+            "type": "authentication_error",
+        },
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def _plan_for(client: httpx.AsyncClient, uid: str, headers: dict) -> str:
+    try:
+        subs = await client.get(
+            f"{settings.supabase_url}/rest/v1/subscriptions",
+            params={
+                "user_id": f"eq.{uid}",
+                "status": "in.(active,trialing)",
+                "select": "prices(products(name,metadata))",
+            },
+            headers=headers,
+        )
+        rows = subs.json() if subs.status_code == 200 else []
+        if rows:
+            return _plan_from_row(rows[0])
+    except (httpx.HTTPError, ValueError):
+        pass  # an unresolvable plan shouldn't block synthesis — treat as free
+    return "free"
+
+
+async def _resolve_jwt(client: httpx.AsyncClient, token: str) -> tuple[str, str]:
     headers = {
         "apikey": settings.supabase_anon_key,
         "Authorization": f"Bearer {token}",
     }
+    r = await client.get(f"{settings.supabase_url}/auth/v1/user", headers=headers)
+    if r.status_code != 200:
+        raise _unauthorized()
+    uid = r.json().get("id")
+    return uid, await _plan_for(client, uid, headers)
+
+
+async def _resolve_api_key(client: httpx.AsyncClient, token: str) -> tuple[str, str]:
+    """mk_* token -> (user_id, plan) via the api_tokens table (service role)."""
+    service = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+    }
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    r = await client.get(
+        f"{settings.supabase_url}/rest/v1/api_tokens",
+        params={
+            "key_hash": f"eq.{digest}",
+            "revoked_at": "is.null",
+            "select": "id,user_id",
+        },
+        headers=service,
+    )
+    rows = r.json() if r.status_code == 200 else []
+    if not rows:
+        raise _unauthorized()
+    row = rows[0]
+    # Opportunistic last_used stamp; runs on cache miss only (~5 min cadence).
+    await client.patch(
+        f"{settings.supabase_url}/rest/v1/api_tokens",
+        params={"id": f"eq.{row['id']}"},
+        json={"last_used_at": datetime.now(timezone.utc).isoformat()},
+        headers={**service, "Prefer": "return=minimal"},
+    )
+    return row["user_id"], await _plan_for(client, row["user_id"], service)
+
+
+async def _resolve(token: str) -> tuple[str, str]:
+    """Verify a Supabase JWT or mk_* API token, return (user_id, plan). 401 if invalid."""
+    hit = _plan_cache.get(token)
+    if hit and hit[2] > time.time():
+        return hit[0], hit[1]
     async with httpx.AsyncClient(timeout=10) as client:
-        r = await client.get(f"{settings.supabase_url}/auth/v1/user", headers=headers)
-        if r.status_code != 200:
-            raise HTTPException(
-                status_code=401,
-                detail={
-                    "error": "unauthorized",
-                    "message": "A valid access token is required",
-                    "type": "authentication_error",
-                },
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        uid = r.json().get("id")
-        plan = "free"
-        try:
-            subs = await client.get(
-                f"{settings.supabase_url}/rest/v1/subscriptions",
-                params={
-                    "user_id": f"eq.{uid}",
-                    "status": "in.(active,trialing)",
-                    "select": "prices(products(name,metadata))",
-                },
-                headers=headers,
-            )
-            rows = subs.json() if subs.status_code == 200 else []
-            if rows:
-                plan = _plan_from_row(rows[0])
-        except (httpx.HTTPError, ValueError):
-            pass  # an unresolvable plan shouldn't block synthesis — treat as free
+        if token.startswith("mk_"):
+            uid, plan = await _resolve_api_key(client, token)
+        else:
+            uid, plan = await _resolve_jwt(client, token)
     if len(_plan_cache) > 4096:
         _plan_cache.clear()
     _plan_cache[token] = (uid, plan, time.time() + IDENTITY_TTL_S)
