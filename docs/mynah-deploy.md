@@ -26,6 +26,11 @@ wykpsnymaqptfutwckmy` first time):
 - [ ] `supabase functions deploy api-tokens`
       `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` are
       injected automatically.
+- [ ] `supabase functions deploy billing-portal`
+      Secret: `STRIPE_SECRET_KEY` (shared with stripe-webhooks).
+      Requires a Stripe customer portal configuration (Stripe Dashboard
+      -> Settings -> Billing -> Customer portal) or session creation
+      fails.
 
 ## GPU box (Kokoro-mynah service env)
 
