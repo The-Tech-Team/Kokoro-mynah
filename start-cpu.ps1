@@ -9,4 +9,9 @@ $Env:WEB_PLAYER_PATH="$Env:PROJECT_ROOT/web"
 
 uv pip install -e ".[cpu]"
 uv run --no-sync python docker/scripts/download_model.py --output api/src/models/v1_0
-uv run --no-sync uvicorn api.src.main:app --host 0.0.0.0 --port 8880
+$port = 8880
+if (Test-Path .env) {
+    $m = Select-String -Path .env -Pattern '^PORT=(\d+)' | Select-Object -First 1
+    if ($m) { $port = [int]$m.Matches[0].Groups[1].Value }
+}
+uv run --no-sync uvicorn api.src.main:app --host 0.0.0.0 --port $port
