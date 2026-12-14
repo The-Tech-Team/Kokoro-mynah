@@ -7,30 +7,37 @@ push to `main`; everything below is manual.
 
 Dashboard: https://supabase.com/dashboard/project/wykpsnymaqptfutwckmy
 
-- [ ] **Redirect URLs** (Authentication -> URL Configuration): add
-      `https://mynah.btwo.me/apps-tts.html` so the signup confirmation
-      email lands in the studio.
-- [ ] **Migrations** (SQL Editor): run any unapplied files in
-      `robotech_v1/supabase/migrations/` (`001_tts_schema.sql` should
-      already be live; `002_api_tokens.sql` is new).
+- [x] **Redirect URLs** (Authentication -> URL Configuration): covered by
+      the existing `https://mynah.btwo.me/**` glob; signup confirmation
+      lands in the studio.
+- [x] **Migrations** (SQL Editor): `001_tts_schema.sql` and
+      `002_api_tokens.sql` both applied.
 
 ## Edge functions
 
 From `robotech_v1/` with the Supabase CLI (`supabase link --project-ref
-wykpsnymaqptfutwckmy` first time):
+wykpsnymaqptfutwckmy` first time). All four are deployed (2026-12-14):
 
-- [ ] `supabase functions deploy contact-form`
-      Secrets: `RESEND_API_KEY`, `CONTACT_TO` (recipient inbox).
-      `CONTACT_FROM` defaults to `Mynah <contact@btwo.me>`; that domain
-      must be verified in Resend, or use `onboarding@resend.dev`.
-- [ ] `supabase functions deploy api-tokens`
+- [x] `supabase functions deploy contact-form`
+      Secrets set: `RESEND_API_KEY`, `CONTACT_TO=mynah@contact.btwo.me`,
+      `CONTACT_FROM=Mynah <mynah@contact.btwo.me>`. Gotcha: `CONTACT_FROM`
+      must be an address on the *verified* Resend domain — here
+      `contact.btwo.me`, not `btwo.me`, or Resend rejects with
+      `send_failed`. Verified end-to-end (test email received).
+- [x] `supabase functions deploy api-tokens`
       `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` are
-      injected automatically.
-- [ ] `supabase functions deploy billing-portal`
-      Secret: `STRIPE_SECRET_KEY` (shared with stripe-webhooks).
-      Requires a Stripe customer portal configuration (Stripe Dashboard
-      -> Settings -> Billing -> Customer portal) or session creation
-      fails.
+      injected automatically. Verified: rejects anon key with 401.
+- [x] `supabase functions deploy billing-portal`
+      Secret set: `STRIPE_SECRET_KEY`. Requires a Stripe customer portal
+      configuration (Stripe Dashboard -> Settings -> Billing -> Customer
+      portal) or session creation fails. Verified: rejects anon key
+      with 401.
+- [x] `supabase functions deploy stripe-webhooks --no-verify-jwt`
+      `--no-verify-jwt` is required: Stripe's calls carry no Supabase
+      JWT, so the gateway would 401 them before the function's own
+      signature check runs. Still needs `STRIPE_WEBHOOK_SIGNING_SECRET`
+      and a webhook endpoint in Stripe pointing at
+      `https://wykpsnymaqptfutwckmy.supabase.co/functions/v1/stripe-webhooks`.
 
 ## GPU box (Kokoro-mynah service env)
 
